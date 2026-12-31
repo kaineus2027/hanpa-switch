@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>はんぱスイッチ</title>
+<meta name="claude:search" content="スイッチをカチッと鳴らさず、ONとOFFのちょうど真ん中で止める1人用ミニゲーム。指でレバーやつまみをそっと動かして離し、50.0%にどれだけ近いかで得点を競う。夜の街のネオン看板とスイッチが描かれた近未来風の画面。Balance a switch halfway without clicking, neon precision arcade game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=RocknRoll+One&family=Zen+Kaku+Gothic+New:wght@500;900&display=swap">
+<style>
+:root{--bg:#081517;--pan:#12282b;--ink:#eafffb;--dim:#9dbcb9;--pink:#ff3d8b;--cy:#2ff3e0;--lem:#f2ff5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:500 16px/1.6 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"RocknRoll One","Hiragino Maru Gothic ProN",sans-serif;font-weight:400;line-height:1.15;margin:0}
+button,.btn{font:inherit;font-weight:900;color:var(--ink);background:var(--pan);border:2px solid #3b6165;border-radius:14px;min-height:48px;padding:0 16px;cursor:pointer;display:grid;place-items:center;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.main{background:var(--lem);border-color:var(--lem);color:#0b1a1c;font-size:20px;min-height:60px}
+button:active{transform:scale(.98)}
+:focus-visible{outline:3px solid var(--cy);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ① タイトル画面 -->
+<style>
+#home{width:min(100%,480px);margin:auto;padding:28px 16px 40px}
+/* 題名は左半分だけ点灯した「はんぱ」なネオン */
+#home h1{font-size:clamp(38px,12.4vw,58px);text-align:center;position:relative;color:#1d3c40;white-space:nowrap}
+#home h1::after{content:attr(data-t);position:absolute;inset:-30px 50% -30px 0;padding-top:30px;overflow:hidden;color:#fff;text-align:left;text-indent:var(--in,0px);text-shadow:0 0 5px var(--pink),0 0 14px var(--pink),0 0 30px var(--pink)}
+#demo{display:block;width:100%;height:290px;margin:6px 0}
+#home p{margin:0 0 14px}
+#lead{text-align:center;font-weight:900}
+#home .main{width:100%}
+#home h2{font-size:20px;margin:30px 0 6px;color:var(--cy)}
+#home ol,#home ul{margin:0;padding-left:1.4em}
+</style>
+<section id="home">
+  <h1 id="ttl" data-t="はんぱスイッチ">はんぱスイッチ</h1>
+  <canvas id="demo" role="img" aria-label="ONとOFFの真ん中で止まりかけているレバースイッチ"></canvas>
+  <p id="lead">「カチッ」と鳴らさず、真ん中で止めろ。</p>
+  <button class="main" id="go">スタート</button>
+  <h2>遊び方</h2>
+  <ol>
+    <li>画面のどこでもいいので指を置き、スイッチが動く方向へそっとスライドします。</li>
+    <li>ONとOFFのちょうど真ん中だと思ったら、指を離します。</li>
+    <li>行き過ぎたり、手前で離したり、時間切れになると「カチッ」。3回鳴ったら終わりです。</li>
+  </ol>
+  <h2>得点</h2>
+  <ul>
+    <li>止められたら50点。真ん中に近いほど、さらに最大100点</li>
+    <li>「ど真ん中」を連続で出すと、100点、200点、300点…と追加</li>
+  </ul>
+  <h2>この端末の記録</h2>
+  <ol id="recs"></ol>
+</section>
+
+<!-- ② ゲーム画面 -->
+<style>
+#game{height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:auto}
+#hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 16px 6px}
+#pts{font-size:30px}
+#hud>:last-child{justify-self:end;display:flex;gap:10px;align-items:center}
+#snd{min-height:44px;padding:0 10px;font-size:14px}
+#life{display:flex;gap:6px;justify-self:start}
+#life i{width:14px;height:26px;border-radius:7px;border:2px solid #3b6165}
+#life .on{background:var(--pink);border-color:#ffc0d8}
+#tm{height:6px;background:#1b3539;margin:0 16px;border-radius:3px;overflow:hidden}
+#tm i{display:block;height:100%;background:var(--cy);transform-origin:left}
+#wrap{flex:1;min-height:0;position:relative}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline-offset:-4px}
+</style>
+<section id="game" hidden>
+  <div id="hud"><div id="life" role="img"></div><div class="num" id="pts"></div><div><span id="no"></span><button id="snd"></button></div></div>
+  <div id="tm"><i id="bar"></i></div>
+  <div id="wrap"><canvas id="cv" tabindex="0" aria-label="スイッチ。矢印キーで動かし、Enterで離す"></canvas></div>
+</section>
+
+<!-- ③ 結果画面 -->
+<style>
+#res{position:fixed;inset:0;background:#040c0ddd;display:grid;place-items:center;padding:16px;overflow:auto}
+#res>div{background:var(--pan);border:2px solid var(--pink);border-radius:22px;padding:26px 22px;width:min(100%,380px);text-align:center;display:grid;gap:12px}
+#res h2{font-size:26px}#res .num{font-size:50px;color:var(--lem)}#res p{margin:0}
+#share{background:#000;border-color:#fff}
+</style>
+<section id="res" hidden role="dialog" aria-modal="true" aria-labelledby="rt"><div>
+  <h2 id="rt"></h2><div class="num" id="rp"></div><p id="rd"></p>
+  <button class="main" id="again">もう一度</button>
+  <a class="btn" id="share" target="_blank" rel="noopener">Xでスコアをシェア</a>
+  <button id="back">タイトルへ</button>
+</div></section>
+
+<script>
+/* =====================================================
+   設定:ここの数字を変えると、難しさや得点が変わります
+   ===================================================== */
+const LIVES = 3;                                         // 何回鳴ったら終わりか
+const zone  = n => Math.max(.045, .18 * Math.pow(.93, n)); // 止まる範囲の広さ(だんだん狭くなる)
+const limit = n => Math.max(4, 7.5 - n * .2);             // 制限時間(秒)
+const snapy = n => Math.min(.8, .38 + n * .028);          // 真ん中付近で急に動く度合い
+const REACH = 230;                                       // 端から端まで動かす指の距離
+const PERFECT = .3;                                      // 「ど真ん中」とみなす範囲(止まる範囲の3割)
+const GAME_URL = location.href.split(/[?#]/)[0];                                     // このページのURLを自動で使う(Xのシェア文に付く)
+
+const SHOPS = ["ラーメン","銭湯","純喫茶","カラオケ","寿司","ホテル","深夜食堂","ゲーム","酒場","占い","花屋","質屋"];
+const COLORS = ["#ff3d8b","#2ff3e0","#f2ff5e","#ff7a3c"];
+const TYPES = ["toggle","slide","knife","rotary","rocker"];
+const MODS = {shake:"ふるえるスイッチ",dark:"停電中",tilt:"傾いたスイッチ",small:"小さいスイッチ",slip:"ぬるぬるスイッチ"};
+
+/* ===== 便利な道具 ===== */
+const $ = id => document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.floor(Math.random()*a.length)];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ===== ゲームの状態 ===== */
+let H={screen:"home",g:null};
+let drag=null, mute=load("hp-mute",false), ac=null, now=0;
+
+/* ===== 音 ===== */
+addEventListener("pointerdown",()=>{try{ac??=new AudioContext();ac.resume()}catch{}});
+function tone(f,d,v,type="sine",at=0,to=f){if(mute||!ac)return;const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+function noise(d,v,fq,at=0){if(mute||!ac)return;const n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type="bandpass";f.frequency.value=fq;f.Q.value=1.2;g.gain.value=v;s.connect(f).connect(g).connect(ac.destination);s.start(ac.currentTime+at)}
+const sndClick=()=>{noise(.03,1.6,3200);noise(.06,1.6,1500,.035);tone(190,.09,.4,"square",.035,70);try{navigator.vibrate?.(35)}catch{}};
+const sndCreak=x=>noise(.025,.25,500+900*(1-Math.abs(x)));
+const sndSafe=p=>(p?[659,880,1319]:[523,659]).forEach((f,i)=>tone(f,.28,.16,"triangle",i*.08));
+
+/* ===== 出題:n番目のスイッチを用意する ===== */
+function newStage(){
+  const g=H.g,n=g.n,s=Math.random()<.5?-1:1;
+  let type=n<TYPES.length?TYPES[n]:pick(TYPES.filter(t=>t!==g.type));
+  const pool=Object.keys(MODS).filter(m=>!(calm&&m==="shake"));
+  let mods=[];
+  if(n>=3&&(n%2||n>=8)){mods=[pick(pool)];if(n>=12){const m=pick(pool);if(m!==mods[0])mods.push(m)}}
+  let shop=pick(SHOPS.filter(x=>x!==g.shop));
+  // start:-1ならOFFから、1ならONから始まる。x:スイッチの位置(-1〜1、0が真ん中)
+  Object.assign(g,{type,mods,shop,col:COLORS[n%4],start:s,x:s,f:s,creak:s,phase:"play",t:0,left:limit(n),z:zone(n),
+    tilt:mods.includes("tilt")?pick([-1,1])*rnd(.4,.9):0,note:null});
+  drag=null;sign=null;hud();
+}
+const pct=x=>((x+1)*50).toFixed(1)+"%";
+
+/* ===== 動き ===== */
+function update(dt){
+  const g=H.g;g.t+=dt;
+  if(g.phase==="play"){
+    // 指の位置 f を、バネの効いたスイッチの位置 x に変える(真ん中ほど急に動く)
+    const k=snapy(g.n),to=g.f+k*Math.sin(Math.PI*g.f)/Math.PI;
+    g.x+=(to-g.x)*(1-Math.exp(-dt*(g.mods.includes("slip")?7:30)));
+    if(Math.abs(g.x-g.creak)>.05){g.creak=g.x;sndCreak(g.x)}
+    if(g.x*-g.start>g.z){drag=null;g.why="行き過ぎ!";g.phase="fall"}     // 反対側へ越えた
+    g.left-=dt;
+    if(g.left<=0&&g.phase==="play"){g.left=0;g.why="時間切れ!";drag=null;if(Math.abs(g.x)<=g.z)g.x=g.start*(g.z+.01);g.phase="fall";if(Math.abs(g.x)>.98)click()}
+  }
+  else if(g.phase==="hold"){
+    // 範囲の中なら止まる。外なら、じわじわ倒れて「カチッ」
+    if(Math.abs(g.x)<=g.z){if(g.t>.9)safe()}
+    else{g.phase="fall";g.why=g.x*g.start>0?"戻っちゃった!":"行き過ぎ!"}
+  }
+  else if(g.phase==="fall"){
+    const s=Math.sign(g.x);g.x+=s*(.25+Math.max(0,Math.abs(g.x)-g.z)*11)*dt;
+    if(Math.abs(g.x)>=1){g.x=s;click()}
+  }
+  else if(g.phase==="show"&&g.t>1.15){
+    if(g.lives<=0)finish();else{g.n++;newStage()}
+  }
+}
+function release(){const g=H.g;if(g.phase!=="play")return;
+  if(Math.abs(g.x-g.start)<.12){g.f=g.start;return}    // ほとんど動かしていなければ、やり直せる
+  g.phase="hold";g.t=0}
+function safe(){
+  const g=H.g,a=Math.abs(g.x)/g.z,per=a<=PERFECT;let p=50+Math.round(100*(1-a));
+  g.combo=per?g.combo+1:0;if(per)p+=g.combo*100;
+  g.pts+=p;g.ok++;if(per)g.per++;
+  if(g.best==null||Math.abs(g.x)<Math.abs(g.best))g.best=g.x;
+  g.note={big:pct(g.x),head:per?(g.combo>1?`ど真ん中 ${g.combo}連続!`:"ど真ん中!"):a<.65?"いい感じ!":"ギリギリ!",sub:"+"+p+"点",ok:true,per};
+  g.phase="show";g.t=0;sndSafe(per);hud();
+}
+function click(){const g=H.g;g.lives--;g.combo=0;g.note={big:"カチッ",head:g.why,sub:g.lives>0?`あと${g.lives}回`:"",ok:false};g.phase="show";g.t=0;sndClick();hud()}
+function finish(){
+  const g=H.g;g.phase="over";const l=load("hp-recs",[]);g.isBest=g.pts>0&&(!l[0]||g.pts>l[0].pts);
+  l.push({pts:g.pts,ok:g.ok,best:g.best});l.sort((a,b)=>b.pts-a.pts);save("hp-recs",l.slice(0,5));result();
+}
+
+/* ===== 画面の切り替え ===== */
+function show(s){H.screen=s;$("home").hidden=s!=="home";$("game").hidden=s!=="game";$("res").hidden=true;scrollTo(0,0);if(s==="home")home();else fit()}
+function begin(){H.g={n:0,lives:LIVES,pts:0,combo:0,ok:0,per:0,best:null,type:"",shop:""};newStage();show("game");$("cv").focus({preventScroll:true})}
+function hud(){const g=H.g;$("pts").textContent=g.pts;$("no").textContent=(g.n+1)+"個目";
+  $("life").innerHTML=Array.from({length:LIVES},(_,i)=>`<i class="${i<g.lives?"on":""}"></i>`).join("");$("life").setAttribute("aria-label","残り"+g.lives+"回");
+  $("snd").textContent=mute?"音なし":"音あり"}
+function result(){const g=H.g;$("rt").textContent=g.isBest?"最高記録!":"おしまい";$("rp").textContent=g.pts+"点";
+  $("rd").textContent=g.ok?`${g.ok}個のスイッチを中途半端にした。一番の真ん中は${pct(g.best)}`:"全部カチッと鳴ってしまった…";
+  $("share").href="https://x.com/intent/post?text="+encodeURIComponent(`はんぱスイッチで${g.pts}点!${g.ok}個のスイッチを中途半端なところで止めた。`+(g.ok?`一番の真ん中は${pct(g.best)}`:""))+(GAME_URL?"&url="+encodeURIComponent(GAME_URL):"");
+  $("res").hidden=false;$("again").focus()}
+function home(){const l=load("hp-recs",[]);
+  $("recs").innerHTML=l.length?l.map(r=>`<li>${+r.pts}点 ・ ${+r.ok}個</li>`).join(""):"<li>まだ記録がありません</li>";
+  const t=$("ttl"),r=document.createRange();r.selectNodeContents(t);t.style.setProperty("--in",Math.max(0,r.getBoundingClientRect().left-t.getBoundingClientRect().left)+"px")}
+$("go").onclick=$("again").onclick=begin;$("back").onclick=()=>show("home");
+$("snd").onclick=()=>{mute=!mute;save("hp-mute",mute);hud()};
+
+/* ===== 指の操作:触った場所からの移動量だけを使う(指で隠れない) ===== */
+const cv=$("cv"),cx=cv.getContext("2d");
+const axis=g=>{const h=g.type==="slide"||g.type==="rotary",a=g.tilt;return h?[Math.cos(a),Math.sin(a)]:[Math.sin(a),-Math.cos(a)]};
+cv.onpointerdown=e=>{const g=H.g;if(g.phase!=="play"||drag)return;drag={x:e.clientX,y:e.clientY,f:g.f,id:e.pointerId};try{cv.setPointerCapture(e.pointerId)}catch{}};
+cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const g=H.g,[ax,ay]=axis(g);g.f=clamp(drag.f+((e.clientX-drag.x)*ax+(e.clientY-drag.y)*ay)*2/REACH,-1,1)};
+const up=e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;release()};
+cv.onpointerup=up;cv.onpointercancel=up;
+cv.onkeydown=e=>{const g=H.g,d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];
+  if(d&&g.phase==="play"){e.preventDefault();g.f=clamp(g.f+d*.02,-1,1)}else if(e.key==="Enter"||e.key===" "){e.preventDefault();release()}};
+
+/* ===== 絵 ===== */
+const rr=(c,x,y,w,h,r)=>{c.beginPath();c.roundRect(x,y,w,h,r)};
+const circ=(c,x,y,r)=>{c.beginPath();c.arc(x,y,r,0,7)};
+const lg=(c,x0,y0,x1,y1,...s)=>{const g=c.createLinearGradient(x0,y0,x1,y1);s.forEach((v,i)=>g.addColorStop(i/(s.length-1),v));return g};
+function drawSwitch(c,type,x,col){ // xは-1(OFF)〜1(ON)
+  // 金属の板
+  c.fillStyle="#0007";rr(c,-112,-128,236,268,24);c.fill();
+  c.fillStyle=lg(c,-118,-134,118,134,"#3d5a5e","#22393d","#182b2e");rr(c,-118,-134,236,268,24);c.fill();
+  c.lineWidth=2;c.strokeStyle=col;rr(c,-110,-126,220,252,18);c.stroke();
+  for(const sx of[-1,1])for(const sy of[-1,1]){circ(c,sx*96,sy*112,6);c.fillStyle="#8fb0b1";c.fill();c.strokeStyle="#1a2f32";c.beginPath();c.moveTo(sx*96-4,sy*112-sx*3);c.lineTo(sx*96+4,sy*112+sx*3);c.stroke()}
+  c.font='900 17px "Zen Kaku Gothic New",sans-serif';c.textAlign="center";c.textBaseline="middle";c.fillStyle="#eafffb";
+  const hz=type==="slide"||type==="rotary";
+  if(hz){c.fillText("OFF",-72,72);c.fillText("ON",72,72)}else{c.fillText("ON",0,-113);c.fillText("OFF",0,113)}
+  if(type==="toggle"){
+    c.fillStyle="#0a1719";rr(c,-24,-62,48,124,24);c.fill();
+    c.fillStyle=lg(c,-36,-36,36,36,"#dfeeee","#6f8d90");c.beginPath();for(let i=0;i<6;i++)c.lineTo(Math.cos(i*1.047)*42,Math.sin(i*1.047)*42);c.fill();
+    circ(c,0,0,27);c.fillStyle="#0e1d20";c.fill();
+    const y=-x*76,r=21+9*(1-Math.abs(x));
+    c.lineCap="round";c.strokeStyle="#7b9a9d";c.lineWidth=24;c.beginPath();c.moveTo(0,0);c.lineTo(0,y);c.stroke();c.strokeStyle="#e9f7f7";c.lineWidth=9;c.beginPath();c.moveTo(-4,0);c.lineTo(-4,y);c.stroke();
+    circ(c,4,y+7,r);c.fillStyle="#0006";c.fill();circ(c,0,y,r);c.fillStyle=lg(c,-r,y-r,r,y+r,"#fff",col,"#0d1f22");c.fill();circ(c,-r*.35,y-r*.38,r*.24);c.fillStyle="#fffc";c.fill();
+  }
+  if(type==="slide"){
+    c.fillStyle="#071113";rr(c,-98,-38,196,76,38);c.fill();c.fillStyle=col+"55";rr(c,-92,-32,Math.max(64,64+(x+1)*60),64,32);c.fill();
+    const k=x*60;c.fillStyle="#0007";rr(c,k-28,-24,66,62,30);c.fill();c.fillStyle=lg(c,0,-32,0,32,"#fff","#9dbcb9");rr(c,k-32,-32,64,64,32);c.fill();
+    c.strokeStyle="#587578";c.lineWidth=3;for(const o of[-9,0,9]){c.beginPath();c.moveTo(k+o,-13);c.lineTo(k+o,13);c.stroke()}
+  }
+  if(type==="knife"){
+    for(const s of[-1,1]){c.fillStyle="#d98a4a";rr(c,28,s*76-9,42,18,4);c.fill()}
+    c.save();c.translate(-62,0);c.fillStyle="#0a1719";circ(c,0,0,28);c.fill();c.rotate(-x*.72);
+    c.fillStyle=lg(c,0,-9,0,9,"#ffd3a3","#a85a28");rr(c,-6,-9,122,18,6);c.fill();c.fillStyle="#0007";rr(c,96,-27,36,64,14);c.fill();c.fillStyle=lg(c,92,0,126,0,"#fff",col,col);rr(c,92,-32,34,64,14);c.fill();c.restore();
+    circ(c,-62,0,14);c.fillStyle="#c9dede";c.fill();
+  }
+  if(type==="rotary"){
+    for(let i=0;i<=1;i++){const a=(i*2-1)*1.05;c.strokeStyle="#eafffb";c.lineWidth=5;c.lineCap="round";c.beginPath();c.moveTo(Math.sin(a)*76,-Math.cos(a)*76);c.lineTo(Math.sin(a)*90,-Math.cos(a)*90);c.stroke()}
+    circ(c,6,9,64);c.fillStyle="#0007";c.fill();c.save();c.rotate(x*1.05);c.fillStyle="#6f8d90";c.beginPath();for(let i=0;i<48;i++){const r=i%4<2?66:61;c.lineTo(Math.cos(i*.1309)*r,Math.sin(i*.1309)*r)}c.fill();
+    circ(c,0,0,52);c.fillStyle="#1b3236";c.fill();c.fillStyle=col;rr(c,-5,-62,10,50,5);c.fill();c.restore();
+  }
+  if(type==="rocker"){
+    c.fillStyle="#071113";rr(c,-58,-96,116,192,14);c.fill();
+    const f=-x*16,t=50-x*7,b=50+x*7,mix=v=>`rgb(${120+v*105|0},${145+v*95|0},${146+v*94|0})`;
+    c.fillStyle=mix(.5-.5*x);c.beginPath();c.moveTo(-t,-88);c.lineTo(t,-88);c.lineTo(50,f);c.lineTo(-50,f);c.fill();
+    c.fillStyle=mix(.5+.5*x);c.beginPath();c.moveTo(-50,f);c.lineTo(50,f);c.lineTo(b,88);c.lineTo(-b,88);c.fill();
+    c.strokeStyle="#fff";c.lineWidth=2;c.beginPath();c.moveTo(-50,f);c.lineTo(50,f);c.stroke();
+    c.fillStyle=col;rr(c,-16,-58+f*.5,32,8,4);c.fill();c.strokeStyle="#31494c";c.lineWidth=5;circ(c,0,50+f*.5,11);c.stroke();
+  }
+}
+// 看板と背景は重いので、一度だけ描いて使い回す
+let bg=null,sign=null;
+function makeSign(g,k){
+  const mk=on=>{const o=document.createElement("canvas");o.width=340*k;o.height=130*k;const c=o.getContext("2d");c.scale(k,k);c.translate(170,65);
+    const s=Math.min(64,250/g.shop.length);c.font=`${s}px "RocknRoll One",sans-serif`;c.textAlign="center";c.textBaseline="middle";c.lineJoin="round";
+    const w=c.measureText(g.shop).width+50;
+    if(on){c.shadowColor=g.col;c.shadowBlur=22*k;c.strokeStyle=g.col;c.lineWidth=5;rr(c,-w/2,-44,w,88,20);c.stroke();c.fillStyle="#fff";c.fillText(g.shop,0,2);c.lineWidth=2;c.strokeText(g.shop,0,2)}
+    else{c.strokeStyle="#2c4b4f";c.lineWidth=4;rr(c,-w/2,-44,w,88,20);c.stroke();c.fillStyle="#2c4b4f";c.fillText(g.shop,0,2)}
+    return o};
+  sign={on:mk(true),off:mk(false)};
+}
+function makeBg(w,h){
+  bg=document.createElement("canvas");bg.width=w;bg.height=h;const c=bg.getContext("2d"),k=w/360;c.scale(k,k);const H2=h/k;
+  c.fillStyle=lg(c,0,0,0,H2,"#0d2529","#0a1b1e","#050d0e");c.fillRect(0,0,360,H2);
+  for(let y=0,r=0;y<H2;y+=22,r++)for(let x=-(r%2)*26;x<360;x+=52){c.fillStyle=["#ffffff05","#00000022","#2ff3e006"][(x*3+r*5+99)%3|0]||"#ffffff05";rr(c,x+1,y+1,50,20,2);c.fill()}
+  for(const x of[12,340]){c.fillStyle=lg(c,x,0,x+9,0,"#1a3438","#41666a","#12272a");c.fillRect(x,0,9,H2);for(let y=60;y<H2;y+=150){c.fillStyle="#2b4a4e";c.fillRect(x-3,y,15,10)}}
+}
+function fit(){const b=$("wrap").getBoundingClientRect(),d=Math.min(3,devicePixelRatio||1);if(!b.width)return;cv.width=b.width*d;cv.height=b.height*d;makeBg(cv.width,cv.height);sign=null}
+let lit=0,litT=0;
+function draw(){
+  const g=H.g,c=cx,w=cv.width,h=cv.height,k=Math.min(w/360,h/540);
+  c.setTransform(1,0,0,1,0,0);c.drawImage(bg,0,0);
+  if(!sign)makeSign(g,k);
+  c.setTransform(k,0,0,k,w/2,(h-540*k)/2);
+  // 看板の点き方:OFFなら消灯、ONなら点灯、真ん中付近はちらつく
+  const mid=1-Math.abs(g.x);if(now-litT>.36){litT=now;lit=Math.random()}
+  let on=(g.x+1)/2;if(mid>.35)on=calm?.5:.25+.5*lit;
+  c.drawImage(sign.off,-170,20,340,130);c.globalAlpha=clamp(on,0,1);
+  if(g.phase==="show"&&g.note.ok){c.globalAlpha=1;c.drawImage(sign.on,0,0,sign.on.width/2,sign.on.height,-170,20,170,130)}else c.drawImage(sign.on,-170,20,340,130);
+  c.globalAlpha=1;
+  c.strokeStyle="#26474b";c.lineWidth=5;c.beginPath();c.moveTo(0,132);c.lineTo(0,200);c.stroke();
+  // スイッチ
+  const sh=g.mods.includes("shake")&&g.phase!=="show",hold=g.phase==="hold"?Math.sin(g.t*45)*.006*Math.max(0,1-g.t):0;
+  c.save();c.translate(sh?Math.sin(now*7)*9:0,330+(sh?Math.cos(now*9)*7:0));c.rotate(g.tilt);const q=g.mods.includes("small")?.55:1;c.scale(q,q);drawSwitch(c,g.type,g.x+hold,g.col);c.restore();
+  if(g.mods.includes("dark")&&g.phase==="play"){const v=(g.t%2)<.8?0:.95;c.fillStyle=`rgba(3,9,10,${v})`;c.fillRect(-w,160,w*2,h)}
+  // 文字
+  c.textAlign="center";c.textBaseline="middle";c.fillStyle="#eafffb";c.font='900 17px "Zen Kaku Gothic New",sans-serif';
+  if(g.phase==="play")c.fillText(g.mods.length?g.mods.map(m=>MODS[m]).join("・"):g.n<1?(g.start<0?"そっとONのほうへ。真ん中で離す":"そっとOFFのほうへ。真ん中で離す"):"真ん中で止めろ",0,500);
+  if(g.phase==="hold"||g.phase==="fall")c.fillText("…………",0,500);
+  if(g.phase==="show"){const n=g.note,s=calm?1:Math.min(1,.7+g.t*2.5);c.save();c.translate(0,330);c.scale(s,s);c.fillStyle="#061012ee";rr(c,-140,-82,280,164,24);c.fill();c.lineWidth=3;c.strokeStyle=n.ok?(n.per?"#f2ff5e":"#2ff3e0"):"#ff3d8b";c.stroke();
+    c.fillStyle="#eafffb";c.font='900 20px "Zen Kaku Gothic New",sans-serif';c.fillText(n.head,0,-50);c.fillText(n.sub,0,54);c.fillStyle=c.strokeStyle;c.font='56px "RocknRoll One",sans-serif';c.fillText(n.big,0,4);c.restore()}
+}
+function drawDemo(){const e=$("demo"),w=e.clientWidth,h=290,d=Math.min(3,devicePixelRatio||1);if(!w)return;if(e.width!==Math.round(w*d)){e.width=Math.round(w*d);e.height=h*d}
+  const c=e.getContext("2d");c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);c.translate(w/2,h/2);drawSwitch(c,"toggle",calm?.03:Math.sin(now*1.3)*.13+Math.sin(now*3.1)*.04,"#ff3d8b")}
+
+/* ===== 毎フレームの進行 ===== */
+let last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;now=t/1000;
+  if(H.screen==="home")drawDemo();
+  else if(H.g){if(H.g.phase!=="over")update(dt);if(bg)draw();$("bar").style.transform=`scaleX(${clamp(H.g.left/limit(H.g.n),0,1)})`;$("bar").style.background=H.g.left<2.5?"var(--pink)":"var(--cy)"}
+  requestAnimationFrame(loop)}
+const ro=new ResizeObserver(()=>H.screen==="game"?fit():home());ro.observe($("wrap"));ro.observe($("home"));
+
+/* ===== 起動(ページ更新時は続きから) ===== */
+function start(d){if(d&&d.H){H=d.H;show(H.screen);if(H.g){hud();if(H.screen==="game"&&H.g.phase==="over")result()}}else show("home");
+  document.fonts?.ready.then(()=>{sign=null;if(H.screen==="home")home()});requestAnimationFrame(loop)}
+window.claude?.hot?.snapshot?.(()=>({H}));
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+</script>
+</body>
+</html>
