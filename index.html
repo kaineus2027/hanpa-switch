@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>はんぱスイッチ</title>
-<meta name="claude:search" content="スイッチをカチッと鳴らさず、ONとOFFのちょうど真ん中で止める1人用ミニゲーム。指でレバーやつまみをそっと動かして離し、50.0%にどれだけ近いかで得点を競う。夜の街のネオン看板とスイッチが描かれた近未来風の画面。Balance a switch halfway without clicking, neon precision arcade game.">
+<meta name="claude:search" content="スイッチをカチッと鳴らさず、ONとOFFのちょうど真ん中で止める1人用ミニゲーム。指でレバーやつまみをそっと動かして離し、50.0%にどれだけ近いかで得点を競う。難しさはノーマル、ハード、ベリーハードの3段階。夜の街のネオン看板とスイッチが描かれた近未来風の画面。Balance a switch halfway without clicking, neon precision arcade game.">
 <meta name="description" content="「カチッ」と鳴らさず、スイッチを真ん中で止めろ。50.0%を出せるか?">
 <!-- Xに貼ったときの紹介カード -->
 <meta property="og:type" content="website">
@@ -42,6 +42,9 @@ button:active{transform:scale(.98)}
 #home p{margin:0 0 14px}
 #lead{text-align:center;font-weight:900}
 #home .main{width:100%}
+#lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#lv button{padding:8px 4px;font-size:clamp(13px,3.9vw,16px);line-height:1.3;align-content:center}#lv small{font-size:13px;font-weight:500;line-height:1.3;color:var(--dim)}
+#lv [aria-pressed=true]{background:var(--c);border-color:var(--c);color:#0b1a1c}#lv [aria-pressed=true] small{color:#0b1a1c}
 #home h2{font-size:20px;margin:30px 0 6px;color:var(--cy)}
 #home ol,#home ul{margin:0;padding-left:1.4em}
 #tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
@@ -55,9 +58,10 @@ button:active{transform:scale(.98)}
   <h1 id="ttl" data-t="はんぱスイッチ">はんぱスイッチ</h1>
   <canvas id="demo" role="img" aria-label="ONとOFFの真ん中で止まりかけているレバースイッチ"></canvas>
   <p id="lead">「カチッ」と鳴らさず、真ん中で止めろ。</p>
+  <div id="lv" role="group" aria-label="難しさ"></div>
   <button class="main" id="go">スタート</button>
   <div id="world" hidden>
-    <h2>世界ランキング</h2>
+    <h2 id="rkT">世界ランキング</h2>
     <div id="tabs"><button data-b="week" aria-pressed="true">今週</button><button data-b="all" aria-pressed="false">通算</button></div>
     <ol id="rank"></ol>
     <p id="rmsg" role="status"></p>
@@ -73,7 +77,7 @@ button:active{transform:scale(.98)}
     <li>止められたら50点。真ん中に近いほど、さらに最大100点</li>
     <li>「ど真ん中」を連続で出すと、100点、200点、300点…と追加</li>
   </ul>
-  <h2>この端末の記録</h2>
+  <h2 id="recT">この端末の記録</h2>
   <ol id="recs"></ol>
 </section>
 
@@ -83,7 +87,7 @@ button:active{transform:scale(.98)}
 #hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 16px 6px}
 #pts{font-size:30px}
 #hud>:last-child{justify-self:end;display:flex;gap:10px;align-items:center}
-#snd{min-height:44px;padding:0 10px;font-size:14px}
+#snd{min-height:44px;padding:0 10px;font-size:14px;flex:none}#no{white-space:pre;font-size:13px;line-height:1.3;text-align:right}
 #life{display:flex;gap:6px;justify-self:start}
 #life i{width:14px;height:26px;border-radius:7px;border:2px solid #3b6165}
 #life .on{background:var(--pink);border-color:#ffc0d8}
@@ -127,12 +131,19 @@ button:active{transform:scale(.98)}
    設定:ここの数字を変えると、難しさや得点が変わります
    ===================================================== */
 const LIVES = 3;                                         // 何回鳴ったら終わりか
-const zone  = n => Math.max(.045, .18 * Math.pow(.93, n)); // 止まる範囲の広さ(だんだん狭くなる)
-const limit = n => Math.max(4, 7.5 - n * .2);             // 制限時間(秒)
-const snapy = n => Math.min(.8, .38 + n * .028);          // 真ん中付近で急に動く度合い
+// 難しさ:zone=止まる範囲(最初,最小) time=制限時間の秒(最初,最短) snap=真ん中で急に動く度合い(最初,最大)
+//        mod=邪魔が出始める個数 always=毎回出る個数 two=2つ重なる個数(0から数える)
+const LEVELS = {
+  n:{name:"ノーマル",    sub:"まずはここから",zone:[.18,.045],time:[7.5,4],  snap:[.38,.8], mod:3,always:8,two:12,col:"#2ff3e0"},
+  h:{name:"ハード",      sub:"狭くて速い",zone:[.13,.034],time:[6,3.2],  snap:[.46,.85],mod:1,always:5,two:8, col:"#ff9a4d"},
+  v:{name:"ベリーハード",sub:"邪魔だらけ",zone:[.09,.024],time:[5,2.7],snap:[.52,.88],mod:0,always:0,two:4, col:"#ff6ba6"}
+};
+const zone  = g => Math.max(LEVELS[g.d].zone[1], LEVELS[g.d].zone[0] * Math.pow(.93, g.n)); // だんだん狭くなる
+const limit = g => Math.max(LEVELS[g.d].time[1], LEVELS[g.d].time[0] - g.n * .2);
+const snapy = g => Math.min(LEVELS[g.d].snap[1], LEVELS[g.d].snap[0] + g.n * .028);
 const REACH = 230;                                       // 端から端まで動かす指の距離
 const PERFECT = .3;                                      // 「ど真ん中」とみなす範囲(止まる範囲の3割)
-const GAME_URL = location.href.split(/[?#]/)[0];                                     // このページのURLを自動で使う(Xのシェア文に付く)
+const GAME_URL = "https://kaineus2027.github.io/hanpa-switch/"; // Xのシェア文に付くURL
 
 const SHOPS = ["ラーメン","銭湯","純喫茶","カラオケ","寿司","ホテル","深夜食堂","ゲーム","酒場","占い","花屋","質屋"];
 const COLORS = ["#ff3d8b","#2ff3e0","#f2ff5e","#ff7a3c"];
@@ -149,6 +160,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 /* ===== ゲームの状態 ===== */
 let H={screen:"home",g:null};
+let level=load("hp-level","n");if(!LEVELS[level])level="n";
+const recKey=d=>"hp-recs"+(d==="n"?"":"-"+d); // 端末の記録も難しさごと
 let drag=null, mute=load("hp-mute",false), ac=null, now=0;
 
 /* ===== 音 ===== */
@@ -167,10 +180,11 @@ function newStage(){
   let type=n<TYPES.length?TYPES[n]:pick(TYPES.filter(t=>t!==g.type));
   const pool=Object.keys(MODS).filter(m=>!(calm&&m==="shake"));
   let mods=[];
-  if(n>=3&&(n%2||n>=8)){mods=[pick(pool)];if(n>=12){const m=pick(pool);if(m!==mods[0])mods.push(m)}}
+  const L=LEVELS[g.d];
+  if(n>=L.mod&&(n%2||n>=L.always)){mods=[pick(pool)];if(n>=L.two){const m=pick(pool);if(m!==mods[0])mods.push(m)}}
   let shop=pick(SHOPS.filter(x=>x!==g.shop));
   // start:-1ならOFFから、1ならONから始まる。x:スイッチの位置(-1〜1、0が真ん中)
-  Object.assign(g,{type,mods,shop,col:COLORS[n%4],start:s,x:s,f:s,creak:s,phase:"play",t:0,left:limit(n),z:zone(n),
+  Object.assign(g,{type,mods,shop,col:COLORS[n%4],start:s,x:s,f:s,creak:s,phase:"play",t:0,left:limit(g),z:zone(g),
     tilt:mods.includes("tilt")?pick([-1,1])*rnd(.4,.9):0,note:null});
   drag=null;sign=null;hud();
 }
@@ -181,7 +195,7 @@ function update(dt){
   const g=H.g;g.t+=dt;
   if(g.phase==="play"){
     // 指の位置 f を、バネの効いたスイッチの位置 x に変える(真ん中ほど急に動く)
-    const k=snapy(g.n),to=g.f+k*Math.sin(Math.PI*g.f)/Math.PI;
+    const k=snapy(g),to=g.f+k*Math.sin(Math.PI*g.f)/Math.PI;
     g.x+=(to-g.x)*(1-Math.exp(-dt*(g.mods.includes("slip")?7:30)));
     if(Math.abs(g.x-g.creak)>.05){g.creak=g.x;sndCreak(g.x)}
     if(g.x*-g.start>g.z){drag=null;g.why="行き過ぎ!";g.phase="fall"}     // 反対側へ越えた
@@ -214,30 +228,35 @@ function safe(){
 }
 function click(){const g=H.g;g.lives--;g.combo=0;g.note={big:"カチッ",head:g.why,sub:g.lives>0?`あと${g.lives}回`:"",ok:false};g.phase="show";g.t=0;sndClick();hud()}
 function finish(){
-  const g=H.g;g.phase="over";const l=load("hp-recs",[]);g.isBest=g.pts>0&&(!l[0]||g.pts>l[0].pts);
-  l.push({pts:g.pts,ok:g.ok,best:g.best});l.sort((a,b)=>b.pts-a.pts);save("hp-recs",l.slice(0,5));result();
+  const g=H.g;g.phase="over";const l=load(recKey(g.d),[]);g.isBest=g.pts>0&&(!l[0]||g.pts>l[0].pts);
+  l.push({pts:g.pts,ok:g.ok,best:g.best});l.sort((a,b)=>b.pts-a.pts);save(recKey(g.d),l.slice(0,5));result();
 }
 
 /* ===== 画面の切り替え ===== */
 function show(s){H.screen=s;$("home").hidden=s!=="home";$("game").hidden=s!=="game";$("res").hidden=true;scrollTo(0,0);if(s==="home"){home();ranking()}else fit()}
-function begin(){H.g={n:0,lives:LIVES,pts:0,combo:0,ok:0,per:0,best:null,type:"",shop:""};newStage();show("game");$("cv").focus({preventScroll:true})}
-function hud(){const g=H.g;$("pts").textContent=g.pts;$("no").textContent=(g.n+1)+"個目";
+function begin(){H.g={d:level,n:0,lives:LIVES,pts:0,combo:0,ok:0,per:0,best:null,type:"",shop:""};newStage();show("game");$("cv").focus({preventScroll:true})}
+function hud(){const g=H.g;$("pts").textContent=g.pts;$("no").textContent=LEVELS[g.d].name+"\n"+(g.n+1)+"個目";
   $("life").innerHTML=Array.from({length:LIVES},(_,i)=>`<i class="${i<g.lives?"on":""}"></i>`).join("");$("life").setAttribute("aria-label","残り"+g.lives+"回");
   $("snd").textContent=mute?"音なし":"音あり"}
-function result(){const g=H.g;$("rt").textContent=g.isBest?"最高記録!":"おしまい";$("rp").textContent=g.pts+"点";
+function result(){const g=H.g;$("rt").textContent=LEVELS[g.d].name+(g.isBest?" 最高記録!":" おしまい");$("rp").textContent=g.pts+"点";
   $("rd").textContent=g.ok?`${g.ok}個のスイッチを中途半端にした。一番の真ん中は${pct(g.best)}`:"全部カチッと鳴ってしまった…";
-  $("share").href="https://x.com/intent/post?text="+encodeURIComponent(`はんぱスイッチで${g.pts}点!${g.ok}個のスイッチを中途半端なところで止めた。`+(g.ok?`一番の真ん中は${pct(g.best)}`:""))+(GAME_URL?"&url="+encodeURIComponent(GAME_URL):"");
+  $("share").href="https://x.com/intent/post?text="+encodeURIComponent(`はんぱスイッチ【${LEVELS[g.d].name}】で${g.pts}点!${g.ok}個のスイッチを中途半端なところで止めた。`+(g.ok?`一番の真ん中は${pct(g.best)}`:""))+(GAME_URL?"&url="+encodeURIComponent(GAME_URL):"");
   $("ent").hidden=!RK||!g.ok||!!g.sent;$("nm").value=load("hp-name","");$("emsg").textContent="";
   $("res").hidden=false;$("again").focus()}
-function home(){const l=load("hp-recs",[]);
+function home(){const l=load(recKey(level),[]);$("recT").textContent=`この端末の記録(${LEVELS[level].name})`;
+  $("lv").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===level));
   $("recs").innerHTML=l.length?l.map(r=>`<li>${+r.pts}点 ・ ${+r.ok}個</li>`).join(""):"<li>まだ記録がありません</li>";
   const t=$("ttl"),r=document.createRange();r.selectNodeContents(t);t.style.setProperty("--in",Math.max(0,r.getBoundingClientRect().left-t.getBoundingClientRect().left)+"px")}
+$("lv").innerHTML=Object.entries(LEVELS).map(([k,l])=>`<button id="lv-${k}" data-d="${k}" style="--c:${l.col}">${l.name}<small>${l.sub}</small></button>`).join("");
+$("lv").onclick=e=>{const b=e.target.closest("button");if(!b||b.dataset.d===level)return;level=b.dataset.d;save("hp-level",level);home();ranking()};
 $("go").onclick=$("again").onclick=begin;$("back").onclick=()=>show("home");
 /* ===== 世界ランキング(Firebaseに保存。config.jsが空なら表示しない) ===== */
 const RK=window.RANKING&&window.RANKING.projectId&&window.RANKING.apiKey?window.RANKING:null;
 const NG=/死ね|しね|殺す|ころす|ちんこ|まんこ|セックス|fuck|shit|nigg|porn|rape|sex|http|www|[.]com/i;
 const DB=RK&&`projects/${RK.projectId}/databases/(default)/documents`, API="https://firestore.googleapis.com/v1/";
 const weekId=()=>"w"+Math.floor((Date.now()-313200000)/604800000); // 日本時間の月曜0時に切り替わる
+const boardId=(d,w)=>(d==="n"?"":d+"-")+(w==="week"?weekId():"all"); // 例:all / h-all / v-w2974
+const cache={}; // 同じ表は1分間読み直さない(無料枠の節約)
 let board="week",auth=load("hp-auth",null),rankNo=0;
 async function call(url,opt){const r=await fetch(url,opt);if(!r.ok)throw Object.assign(new Error("HTTP "+r.status),{status:r.status});return r.json()}
 const json=o=>({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});
@@ -259,12 +278,13 @@ $("ent").onsubmit=async e=>{e.preventDefault();const g=H.g,n=$("nm").value.norma
   if(NG.test(n))return m.textContent="その名前は使えません";
   save("hp-name",n);$("send").disabled=true;m.textContent="送信中…";
   try{const a=await login(),rec={name:n,pts:g.pts,ok:g.ok,best:Math.round((g.best+1)*500)};
-    const w=await put(weekId(),rec,a),t=await put("all",rec,a);g.sent=true;
+    const wb=boardId(g.d,"week"),ab=boardId(g.d,"all"),w=await put(wb,rec,a),t=await put(ab,rec,a);delete cache[wb];delete cache[ab];g.sent=true;
     if(H.g===g){$("ent").hidden=true;m.textContent=w||t?"ランキングに載せました!":"前の自己ベストのほうが上でした"}}
   catch(err){console.error(err);if(H.g===g)m.textContent="送れませんでした。少し待ってもう一度押してください"}
   $("send").disabled=false};
-async function ranking(){if(!RK)return;const no=++rankNo;$("world").hidden=false;$("rmsg").textContent="読み込み中…";
-  try{const rows=await call(`${API}${DB}/boards/${board==="week"?weekId():"all"}:runQuery?key=${RK.apiKey}`,json({structuredQuery:{from:[{collectionId:"scores"}],orderBy:[{field:{fieldPath:"pts"},direction:"DESCENDING"}],limit:30}}));
+async function ranking(){if(!RK)return;const no=++rankNo;const id=boardId(level,board);$("world").hidden=false;$("rkT").textContent=`世界ランキング(${LEVELS[level].name})`;$("rmsg").textContent="読み込み中…";
+  try{const c0=cache[id],rows=c0&&Date.now()-c0.at<60000?c0.rows:await call(`${API}${DB}/boards/${id}:runQuery?key=${RK.apiKey}`,json({structuredQuery:{from:[{collectionId:"scores"}],orderBy:[{field:{fieldPath:"pts"},direction:"DESCENDING"}],limit:30}}));
+    if(rows!==c0?.rows)cache[id]={at:Date.now(),rows};
     if(no!==rankNo)return;const docs=rows.filter(r=>r.document).map(r=>r.document);
     $("rank").replaceChildren(...docs.map((d,i)=>{const f=d.fields,li=document.createElement("li"),a=document.createElement("i"),b=document.createElement("b"),c=document.createElement("span");
       a.textContent=i+1+"位";b.textContent=f.name.stringValue;c.textContent=f.pts.integerValue+"点";li.append(a,b,c);if(auth&&d.name.endsWith("/"+auth.uid))li.className="me";return li}));
@@ -378,12 +398,12 @@ function drawDemo(){const e=$("demo"),w=e.clientWidth,h=290,d=Math.min(3,deviceP
 let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;now=t/1000;
   if(H.screen==="home")drawDemo();
-  else if(H.g){if(H.g.phase!=="over")update(dt);if(bg)draw();$("bar").style.transform=`scaleX(${clamp(H.g.left/limit(H.g.n),0,1)})`;$("bar").style.background=H.g.left<2.5?"var(--pink)":"var(--cy)"}
+  else if(H.g){if(H.g.phase!=="over")update(dt);if(bg)draw();$("bar").style.transform=`scaleX(${clamp(H.g.left/limit(H.g),0,1)})`;$("bar").style.background=H.g.left<2.5?"var(--pink)":"var(--cy)"}
   requestAnimationFrame(loop)}
 const ro=new ResizeObserver(()=>H.screen==="game"?fit():home());ro.observe($("wrap"));ro.observe($("home"));
 
 /* ===== 起動(ページ更新時は続きから) ===== */
-function start(d){if(d&&d.H){H=d.H;show(H.screen);if(H.g){hud();if(H.screen==="game"&&H.g.phase==="over")result()}}else show("home");
+function start(d){if(d&&d.H){H=d.H;if(H.g&&!LEVELS[H.g.d])H.g.d="n";show(H.screen);if(H.g){hud();if(H.screen==="game"&&H.g.phase==="over")result()}}else show("home");
   document.fonts?.ready.then(()=>{sign=null;if(H.screen==="home")home()});requestAnimationFrame(loop)}
 window.claude?.hot?.snapshot?.(()=>({H}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
