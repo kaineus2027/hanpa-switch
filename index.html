@@ -147,7 +147,9 @@ const GAME_URL = "https://kaineus2027.github.io/hanpa-switch/"; // Xのシェア
 
 const SHOPS = ["ラーメン","銭湯","純喫茶","カラオケ","寿司","ホテル","深夜食堂","ゲーム","酒場","占い","花屋","質屋"];
 const COLORS = ["#ff3d8b","#2ff3e0","#f2ff5e","#ff7a3c"];
-const TYPES = ["toggle","slide","knife","rotary","rocker"];
+const TYPES = ["toggle","slide","knife","rotary","rocker","cord","button","wheel","key","seesaw"];
+const HZ = ["slide","rotary","key","seesaw"]; // 左右に動かすスイッチ(ほかは上下)
+const DOWN = ["cord","button"];               // 下へ動かすとONになるスイッチ
 const MODS = {shake:"ふるえるスイッチ",dark:"停電中",tilt:"傾いたスイッチ",small:"小さいスイッチ",slip:"ぬるぬるスイッチ"};
 
 /* ===== 便利な道具 ===== */
@@ -177,7 +179,9 @@ const sndSafe=p=>(p?[659,880,1319]:[523,659]).forEach((f,i)=>tone(f,.28,.16,"tri
 /* ===== 出題:n番目のスイッチを用意する ===== */
 function newStage(){
   const g=H.g,n=g.n,s=Math.random()<.5?-1:1;
-  let type=n<TYPES.length?TYPES[n]:pick(TYPES.filter(t=>t!==g.type));
+  // 10種類が一巡するまで同じものを出さない(1個目は基本のレバー)
+  if(!g.bag?.length)g.bag=TYPES.filter(t=>n?t!==g.type:t!=="toggle").sort(()=>Math.random()-.5);
+  const type=n?g.bag.pop():"toggle";
   const pool=Object.keys(MODS).filter(m=>!(calm&&m==="shake"));
   let mods=[];
   const L=LEVELS[g.d];
@@ -295,12 +299,12 @@ $("snd").onclick=()=>{mute=!mute;save("hp-mute",mute);hud()};
 
 /* ===== 指の操作:触った場所からの移動量だけを使う(指で隠れない) ===== */
 const cv=$("cv"),cx=cv.getContext("2d");
-const axis=g=>{const h=g.type==="slide"||g.type==="rotary",a=g.tilt;return h?[Math.cos(a),Math.sin(a)]:[Math.sin(a),-Math.cos(a)]};
+const axis=g=>{const a=g.tilt,v=DOWN.includes(g.type)?-1:1;return HZ.includes(g.type)?[Math.cos(a),Math.sin(a)]:[v*Math.sin(a),-v*Math.cos(a)]};
 cv.onpointerdown=e=>{const g=H.g;if(g.phase!=="play"||drag)return;drag={x:e.clientX,y:e.clientY,f:g.f,id:e.pointerId};try{cv.setPointerCapture(e.pointerId)}catch{}};
 cv.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;const g=H.g,[ax,ay]=axis(g);g.f=clamp(drag.f+((e.clientX-drag.x)*ax+(e.clientY-drag.y)*ay)*2/REACH,-1,1)};
 const up=e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;release()};
 cv.onpointerup=up;cv.onpointercancel=up;
-cv.onkeydown=e=>{const g=H.g,d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];
+cv.onkeydown=e=>{const g=H.g,v=DOWN.includes(g.type)?-1:1,d={ArrowUp:v,ArrowRight:1,ArrowDown:-v,ArrowLeft:-1}[e.key];
   if(d&&g.phase==="play"){e.preventDefault();g.f=clamp(g.f+d*.02,-1,1)}else if(e.key==="Enter"||e.key===" "){e.preventDefault();release()}};
 
 /* ===== 絵 ===== */
@@ -314,8 +318,8 @@ function drawSwitch(c,type,x,col){ // xは-1(OFF)〜1(ON)
   c.lineWidth=2;c.strokeStyle=col;rr(c,-110,-126,220,252,18);c.stroke();
   for(const sx of[-1,1])for(const sy of[-1,1]){circ(c,sx*96,sy*112,6);c.fillStyle="#8fb0b1";c.fill();c.strokeStyle="#1a2f32";c.beginPath();c.moveTo(sx*96-4,sy*112-sx*3);c.lineTo(sx*96+4,sy*112+sx*3);c.stroke()}
   c.font='900 17px "Zen Kaku Gothic New",sans-serif';c.textAlign="center";c.textBaseline="middle";c.fillStyle="#eafffb";
-  const hz=type==="slide"||type==="rotary";
-  if(hz){c.fillText("OFF",-72,72);c.fillText("ON",72,72)}else{c.fillText("ON",0,-113);c.fillText("OFF",0,113)}
+  const hz=HZ.includes(type),dn=DOWN.includes(type);
+  if(hz){c.fillText("OFF",-72,72);c.fillText("ON",72,72)}else{c.fillText(dn?"OFF":"ON",0,-113);c.fillText(dn?"ON":"OFF",0,113)}
   if(type==="toggle"){
     c.fillStyle="#0a1719";rr(c,-24,-62,48,124,24);c.fill();
     c.fillStyle=lg(c,-36,-36,36,36,"#dfeeee","#6f8d90");c.beginPath();for(let i=0;i<6;i++)c.lineTo(Math.cos(i*1.047)*42,Math.sin(i*1.047)*42);c.fill();
@@ -335,10 +339,40 @@ function drawSwitch(c,type,x,col){ // xは-1(OFF)〜1(ON)
     c.fillStyle=lg(c,0,-9,0,9,"#ffd3a3","#a85a28");rr(c,-6,-9,122,18,6);c.fill();c.fillStyle="#0007";rr(c,96,-27,36,64,14);c.fill();c.fillStyle=lg(c,92,0,126,0,"#fff",col,col);rr(c,92,-32,34,64,14);c.fill();c.restore();
     circ(c,-62,0,14);c.fillStyle="#c9dede";c.fill();
   }
-  if(type==="rotary"){
+  if(type==="rotary"||type==="key"){
     for(let i=0;i<=1;i++){const a=(i*2-1)*1.05;c.strokeStyle="#eafffb";c.lineWidth=5;c.lineCap="round";c.beginPath();c.moveTo(Math.sin(a)*76,-Math.cos(a)*76);c.lineTo(Math.sin(a)*90,-Math.cos(a)*90);c.stroke()}
+    }
+  if(type==="rotary"){
     circ(c,6,9,64);c.fillStyle="#0007";c.fill();c.save();c.rotate(x*1.05);c.fillStyle="#6f8d90";c.beginPath();for(let i=0;i<48;i++){const r=i%4<2?66:61;c.lineTo(Math.cos(i*.1309)*r,Math.sin(i*.1309)*r)}c.fill();
     circ(c,0,0,52);c.fillStyle="#1b3236";c.fill();c.fillStyle=col;rr(c,-5,-62,10,50,5);c.fill();c.restore();
+  }
+  const ends=(a,b)=>{c.strokeStyle="#9dbcb9";c.lineWidth=4;c.lineCap="round";for(const y of[a,b])for(const q of[-1,1]){c.beginPath();c.moveTo(q*72,y);c.lineTo(q*88,y);c.stroke()}}; // 動く範囲の端の目盛り
+  if(type==="cord"){ // ひも:引くとON
+    const y=10+x*58;ends(-48,68);c.fillStyle="#0a1719";rr(c,-34,-98,68,26,8);c.fill();c.fillStyle="#6f8d90";rr(c,-12,-78,24,12,4);c.fill();
+    c.strokeStyle="#f3e3c0";c.lineWidth=5;c.beginPath();c.moveTo(0,-68);c.lineTo(0,y-14);c.stroke();c.strokeStyle="#8d7a50";c.lineWidth=1.5;for(let q=-64;q<y-16;q+=8){c.beginPath();c.moveTo(-2,q);c.lineTo(2,q+4);c.stroke()}
+    const bell=()=>{c.beginPath();c.moveTo(-8,y-18);c.lineTo(8,y-18);c.quadraticCurveTo(12,y,24,y+14);c.quadraticCurveTo(0,y+24,-24,y+14);c.quadraticCurveTo(-12,y,-8,y-18);c.fill()};
+    c.save();c.translate(5,7);c.fillStyle="#0006";bell();c.restore();c.fillStyle=lg(c,-22,0,22,0,"#fff",col,col);bell();
+  }
+  if(type==="button"){ // 押しボタン(横から見た図):押すとON
+    const y=-40+x*40;ends(-80,0);c.fillStyle="#0006";rr(c,-44,y+6,104,80,16);c.fill();c.fillStyle=lg(c,-52,0,52,0,"#fff",col,col);rr(c,-52,y,104,94,16);c.fill();c.fillStyle="#fff9";rr(c,-40,y+8,80,7,4);c.fill();
+    c.fillStyle="#071113";rr(c,-66,10,132,16,6);c.fill();c.fillStyle=lg(c,0,18,0,98,"#8fb0b1","#3d5a5e");rr(c,-84,20,168,76,10);c.fill();c.fillStyle="#22393d";for(const q of[-1,1]){circ(c,q*66,58,6);c.fill()}
+  }
+  if(type==="wheel"){ // ダイヤル:円筒を回す。色の付いた山が目印
+    c.fillStyle="#071113";rr(c,-50,-96,100,192,16);c.fill();c.fillStyle=lg(c,0,-88,0,88,"#1b3236","#9dbcb9","#1b3236");rr(c,-40,-88,80,176,8);c.fill();
+    for(let i=-9;i<=9;i++){const a=i*.2625+x*1.05,z=Math.cos(a);if(z<.05)continue;const y=-Math.sin(a)*84,h=12*z;c.fillStyle=i?"#22393d":"#071113";rr(c,-40,y-h/2-(i?0:2),80,h+(i?0:4),2);c.fill();if(!i){c.fillStyle=col;rr(c,-40,y-h/2,80,h,2);c.fill()}}
+    ends(-73,73);
+  }
+  if(type==="key"){ // 鍵:回すとON
+    circ(c,5,8,60);c.fillStyle="#0007";c.fill();circ(c,0,0,60);c.fillStyle=lg(c,-50,-50,50,50,"#ffe6a8","#a5792c");c.fill();circ(c,0,0,46);c.strokeStyle="#7a5518";c.lineWidth=3;c.stroke();
+    const a=x*1.05;c.save();c.rotate(a);c.fillStyle="#2a1c08";rr(c,-9,-40,18,80,5);c.fill();c.fillStyle="#0006";rr(c,-11,-64,30,96,14);c.fill();c.fillStyle=lg(c,-15,0,15,0,"#fff","#9dbcb9");rr(c,-15,-68,30,96,14);c.fill();c.fillStyle="#22393d";circ(c,0,-53,7);c.fill();c.restore();
+    const kx=Math.sin(a)*53,ky=-Math.cos(a)*53;c.strokeStyle="#eafffb";c.lineWidth=2;c.beginPath();c.moveTo(kx,ky);c.lineTo(kx,ky+24);c.stroke();c.fillStyle=col;rr(c,kx-10,ky+24,20,30,5);c.fill();
+  }
+  if(type==="seesaw"){ // シーソー:右が下がるとON
+    for(const q of[-1,1]){c.fillStyle="#071113";rr(c,q*78-20,48,40,12,4);c.fill();c.fillStyle="#d98a4a";rr(c,q*78-14,43,28,8,3);c.fill()}
+    c.fillStyle=lg(c,-24,0,24,0,"#dfeeee","#6f8d90");c.beginPath();c.moveTo(0,0);c.lineTo(26,60);c.lineTo(-26,60);c.fill();
+    c.save();c.translate(0,2);c.rotate(x*.38);c.fillStyle=lg(c,0,-7,0,7,"#ffd3a3","#a85a28");rr(c,-98,-7,196,14,6);c.fill();
+    c.fillStyle="#9dbcb9";rr(c,-94,-47,40,40,8);c.fill();c.fillStyle=col;rr(c,54,-47,40,40,8);c.fill();c.fillStyle="#fff8";rr(c,-88,-42,28,6,3);c.fill();rr(c,60,-42,28,6,3);c.fill();c.restore();
+    circ(c,0,2,8);c.fillStyle="#22393d";c.fill();
   }
   if(type==="rocker"){
     c.fillStyle="#071113";rr(c,-58,-96,116,192,14);c.fill();
